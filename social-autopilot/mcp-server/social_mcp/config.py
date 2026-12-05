@@ -16,7 +16,27 @@ TOKEN_FILE = HOME / "tokens.json"
 AUDIT_FILE = HOME / "audit.jsonl"
 QUEUE_FILE = HOME / "queue.json"
 
+ENV_FILE = HOME / ".env"
+
 _lock = threading.Lock()
+
+
+def load_env_file(path: Path = ENV_FILE) -> None:
+    """Load KEY=VALUE lines from ~/.social-autopilot/.env (written by the setup
+    wizard). Real environment variables win, so MCP client configs can override."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+load_env_file()
 
 
 def env(name: str, default: str | None = None) -> str | None:
@@ -33,7 +53,7 @@ def env_bool(name: str, default: bool) -> bool:
 
 def _load() -> dict:
     if TOKEN_FILE.exists():
-        return json.loads(TOKEN_FILE.read_text() or "{}")
+        return json.loads(TOKEN_FILE.read_text(encoding="utf-8") or "{}")
     return {}
 
 
@@ -48,7 +68,7 @@ def save_tokens(platform: str, **values) -> None:
         data = _load()
         data.setdefault(platform, {}).update({k: v for k, v in values.items() if v is not None})
         tmp = TOKEN_FILE.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2))
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
         os.chmod(tmp, 0o600)
         tmp.replace(TOKEN_FILE)
 

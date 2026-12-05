@@ -1,0 +1,12 @@
+{
+  "name": "artificial-influencer",
+  "owner": { "name": "Nithium27" },
+  "metadata": { "description": "Skills and a connector for running YouTube, Instagram and TikTok channels with AI." },
+  "plugins": [
+    {
+      "name": "social-autopilot",
+      "source": "./social-autopilot",
+      "description": "Publish, schedule, analyze and manage comments on YouTube, Instagram and TikTok through the official APIs, with approval before every post."
+    }
+  ]
+}

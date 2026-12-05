@@ -18,7 +18,7 @@ def audit(platform: str, action: str, payload: dict, result) -> None:
         "payload": payload,
         "result": result,
     }
-    with config.AUDIT_FILE.open("a") as f:
+    with config.AUDIT_FILE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(entry, default=str) + "\n")
 
 
@@ -27,7 +27,7 @@ def posts_last_24h(platform: str) -> int:
         return 0
     cutoff = time.time() - 86400
     n = 0
-    for line in config.AUDIT_FILE.read_text().splitlines():
+    for line in config.AUDIT_FILE.read_text(encoding="utf-8").splitlines():
         try:
             e = json.loads(line)
         except ValueError:

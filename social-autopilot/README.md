@@ -41,80 +41,58 @@ What it deliberately does **not** do: follow/unfollow, auto-like, DMs to strange
 
 ## Setup
 
-### 1. Install
+### Quick way: installer and wizard
+
+See the [repository README](../README.md). It's one command on Windows, macOS or Linux, and the wizard handles keys, sign-in and connecting your AI app. Settings live in `~/.social-autopilot/.env`, which the server reads by itself, so AI apps don't need any keys in their config.
+
+### Claude Code plugin (skills + connector)
+
+```
+/plugin install social-autopilot --marketplace Nithium27/artifical-influencer
+```
+The plugin's connector runs through [uv](https://docs.astral.sh/uv/). Run the wizard once for keys and sign-in, and answer no when it offers to connect Claude Code.
+
+### Manual way
 
 ```bash
-cd mcp-server && pip install -e .
+git clone https://github.com/Nithium27/artifical-influencer
+cd artifical-influencer/social-autopilot/mcp-server
+pip install -e ".[test]"
+social-autopilot-setup
 ```
+(Use double quotes around `".[test]"`: Windows `cmd` doesn't understand single quotes.)
 
-Or, without installing, through [uv](https://docs.astral.sh/uv/): `uvx --from ./mcp-server social-autopilot-mcp`.
+### Developer apps (the wizard shows these steps too)
 
-### 2. Create developer apps (one-time, per platform)
+**YouTube**: in [Google Cloud console](https://console.cloud.google.com/), enable **YouTube Data API v3** and **YouTube Analytics API**, set up the OAuth consent screen with yourself as a test user, and create an OAuth client (*Web application*) with redirect URI `http://localhost:8765/callback`. Videos uploaded by unverified API projects are locked to private until the project passes Google's [API audit](https://support.google.com/youtube/contact/yt_api_form).
 
-Copy `.env.example` to `.env`, fill it in, and export the variables (for example `set -a; source .env; set +a`).
+**Instagram** (Business or Creator account, no Facebook Page needed): at [developers.facebook.com](https://developers.facebook.com/apps), create a Business app, add **Instagram > API setup with Instagram login**, add an HTTPS redirect URI (Meta rejects `localhost`; any URL you own works, since nothing has to run there), and add your account as an Instagram tester. Posting for other people's accounts requires Meta App Review.
 
-**YouTube**
-1. In [Google Cloud console](https://console.cloud.google.com/), create a project and enable **YouTube Data API v3** and **YouTube Analytics API**.
-2. Configure the OAuth consent screen and add yourself as a test user.
-3. Create OAuth credentials (type *Web application*) with redirect URI `http://localhost:8765/callback`.
-4. Run `social-autopilot-auth youtube`.
+**TikTok**: at [developers.tiktok.com](https://developers.tiktok.com/apps), add **Login Kit** and **Content Posting API** (Direct Post on), request the scopes `user.info.basic, user.info.profile, user.info.stats, video.list, video.publish, video.upload`, and add an HTTPS redirect URI. Until TikTok audits your app, direct posts are private (`SELF_ONLY`); `tiktok_upload_draft` works right away.
 
-Videos uploaded by unverified API projects are locked to private until the project passes Google's [API audit](https://support.google.com/youtube/contact/yt_api_form). Apply once things work.
+**How sign-in works:** the wizard (or `social-autopilot-auth <platform>`) prints a link. Approve access in your browser, then paste back the URL you land on. The page may show an error; that's fine, because only the code in the URL matters.
 
-**Instagram** (Business or Creator account, no Facebook Page needed)
-1. At [developers.facebook.com](https://developers.facebook.com/), create an app and add **Instagram → API setup with Instagram login**.
-2. Add an HTTPS redirect URI you control (Meta rejects `http://localhost`), for example `https://yourdomain.com/callback`. Set `OAUTH_REDIRECT_URI` to it.
-3. Add your Instagram account as a tester, then run `social-autopilot-auth instagram`.
+### Connecting AI apps by hand
 
-Publishing for accounts other than your own requires Meta App Review (`instagram_business_content_publish`).
-
-**TikTok**
-1. At [developers.tiktok.com](https://developers.tiktok.com/), create an app and add **Login Kit** and **Content Posting API** (enable Direct Post).
-2. Request the scopes `user.info.basic, user.info.profile, user.info.stats, video.list, video.publish, video.upload`, and add an HTTPS redirect URI.
-3. Run `social-autopilot-auth tiktok`.
-
-Until TikTok audits your app, direct posts are forced to private (`SELF_ONLY`). `tiktok_upload_draft` works straight away.
-
-**The auth flow:** the command prints a URL. Approve access in your browser, then paste back the URL you land on. Nothing has to be running at the redirect URI, because the code is read from the pasted URL.
-
-### 3. Connect it to your AI
-
-**Claude Code** (skills and connector together, loaded as a local plugin):
-```bash
-claude --plugin-dir /path/to/social-autopilot
-```
-To install it permanently, add the folder to a plugin marketplace (see the Claude Code plugin docs).
-Or connector only:
-```bash
-claude mcp add social-autopilot -- social-autopilot-mcp
-```
-
-**Claude Desktop / Cursor / any stdio MCP client.** Add this to the client's MCP config (`claude_desktop_config.json`, `.cursor/mcp.json`, …). GUI apps don't inherit your shell's variables, so pass them in `env`:
+`social-autopilot-setup connect` does this for Claude Code and Claude Desktop. For other apps, add this to the app's MCP config, using the Python path that `social-autopilot-setup status` prints:
 ```json
-{
-  "mcpServers": {
-    "social-autopilot": {
-      "command": "social-autopilot-mcp",
-      "env": { "YOUTUBE_CLIENT_ID": "…", "YOUTUBE_CLIENT_SECRET": "…", "TIKTOK_CLIENT_KEY": "…", "TIKTOK_CLIENT_SECRET": "…" }
-    }
-  }
-}
+{ "mcpServers": { "social-autopilot": { "command": "<python path>", "args": ["-m", "social_mcp.server"] } } }
 ```
 
-**claude.ai, ChatGPT or other remote connectors.** Serve over streamable HTTP and put it behind HTTPS with authentication (for example a reverse proxy or Cloudflare Access):
+**Remote connectors (claude.ai, ChatGPT).** Serve over HTTP behind HTTPS and authentication, for example with a reverse proxy or Cloudflare Access:
 ```bash
 social-autopilot-mcp --http --host 0.0.0.0 --port 8000   # endpoint: /mcp
 ```
 ⚠️ This server holds publish rights to your accounts. Never expose it without auth in front.
 
-**Skills in other agents.** Each `skills/*/SKILL.md` is plain Markdown with YAML front-matter (the open Agent Skills format). Upload the folders as skills in claude.ai, or paste them into another agent's system prompt or rules.
+**Skills in other agents.** Each `skills/*/SKILL.md` is plain Markdown in the open Agent Skills format. Upload the folders as skills in claude.ai, or paste them into another agent's rules.
 
-### 4. Scheduling
+### Scheduling
 
 YouTube schedules natively. For Instagram and TikTok, `schedule_post` writes to a queue that this command executes:
 ```bash
 crontab -e
-*/5 * * * * set -a; . /path/to/.env; set +a; /usr/local/bin/social-autopilot-run-queue >> ~/.social-autopilot/queue.log 2>&1
+*/5 * * * * ~/.social-autopilot/venv/bin/social-autopilot-run-queue >> ~/.social-autopilot/queue.log 2>&1
 ```
 
 ## Example prompts
@@ -129,7 +107,7 @@ Combine it with generation tools (video and image generators, TTS, ffmpeg) and t
 ## Development
 
 ```bash
-cd mcp-server && pip install -e '.[test]' && pytest -q
+cd mcp-server && pip install -e ".[test]" && pytest -q
 ```
 
 The tests mock every platform API and check request shapes, the confirmation gate, dry run, the daily cap, the queue and token rotation.

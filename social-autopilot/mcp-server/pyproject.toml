@@ -12,6 +12,7 @@ test = ["pytest>=8"]
 social-autopilot-mcp = "social_mcp.server:main"
 social-autopilot-auth = "social_mcp.auth:main"
 social-autopilot-run-queue = "social_mcp.server:run_queue_cli"
+social-autopilot-setup = "social_mcp.setup:main"
 
 [build-system]
 requires = ["setuptools>=68"]

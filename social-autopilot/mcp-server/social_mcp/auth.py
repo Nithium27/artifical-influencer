@@ -108,9 +108,11 @@ def do_instagram(redirect: str) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("platform", choices=["youtube", "tiktok", "instagram"])
-    ap.add_argument("--redirect-uri", default=config.env("OAUTH_REDIRECT_URI", DEFAULT_REDIRECT))
+    ap.add_argument("--redirect-uri", help="defaults to <PLATFORM>_REDIRECT_URI, then OAUTH_REDIRECT_URI")
     a = ap.parse_args()
-    {"youtube": do_youtube, "tiktok": do_tiktok, "instagram": do_instagram}[a.platform](a.redirect_uri)
+    redirect = (a.redirect_uri or config.env(f"{a.platform.upper()}_REDIRECT_URI")
+                or config.env("OAUTH_REDIRECT_URI", DEFAULT_REDIRECT))
+    {"youtube": do_youtube, "tiktok": do_tiktok, "instagram": do_instagram}[a.platform](redirect)
 
 
 if __name__ == "__main__":

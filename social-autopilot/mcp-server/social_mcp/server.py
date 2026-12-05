@@ -78,7 +78,7 @@ async def audit_log(limit: int = 20) -> list[dict]:
     """Return the most recent write actions this toolkit performed (newest last)."""
     if not config.AUDIT_FILE.exists():
         return []
-    lines = config.AUDIT_FILE.read_text().splitlines()[-limit:]
+    lines = config.AUDIT_FILE.read_text(encoding="utf-8").splitlines()[-limit:]
     return [json.loads(l) for l in lines]
 
 
@@ -472,12 +472,12 @@ SCHEDULABLE = {
 
 
 def _queue() -> list[dict]:
-    return json.loads(config.QUEUE_FILE.read_text()) if config.QUEUE_FILE.exists() else []
+    return json.loads(config.QUEUE_FILE.read_text(encoding="utf-8")) if config.QUEUE_FILE.exists() else []
 
 
 def _save_queue(q: list[dict]) -> None:
     config.HOME.mkdir(parents=True, exist_ok=True)
-    config.QUEUE_FILE.write_text(json.dumps(q, indent=2))
+    config.QUEUE_FILE.write_text(json.dumps(q, indent=2), encoding="utf-8")
 
 
 @mcp.tool()
