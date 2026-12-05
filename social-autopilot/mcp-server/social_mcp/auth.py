@@ -21,6 +21,10 @@ import httpx
 from . import config, tiktok, youtube
 
 DEFAULT_REDIRECT = "http://localhost:8765/callback"
+# HTTPS page that just shows the URL to copy back (Instagram and TikTok reject localhost).
+CALLBACK_PAGE = "https://nithium27.github.io/artifical-influencer/callback.html"
+IG_SCOPES = ("instagram_business_basic,instagram_business_content_publish,"
+             "instagram_business_manage_comments,instagram_business_manage_insights")
 
 
 def _need(*names: str) -> list[str]:
@@ -72,7 +76,7 @@ def do_tiktok(redirect: str) -> None:
     key, secret = _need("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET")
     state = secrets.token_urlsafe(16)
     url = "https://www.tiktok.com/v2/auth/authorize/?" + urlencode({
-        "client_key": key, "scope": tiktok.SCOPES, "response_type": "code",
+        "client_key": key, "scope": tiktok.scopes(), "response_type": "code",
         "redirect_uri": redirect, "state": state})
     body = _post(f"{tiktok.API}/oauth/token/", {
         "client_key": key, "client_secret": secret, "code": _code(url, state),
@@ -87,8 +91,7 @@ def do_instagram(redirect: str) -> None:
     state = secrets.token_urlsafe(16)
     url = "https://www.instagram.com/oauth/authorize?" + urlencode({
         "client_id": app_id, "redirect_uri": redirect, "response_type": "code", "state": state,
-        "scope": "instagram_business_basic,instagram_business_content_publish,"
-                 "instagram_business_manage_comments,instagram_business_manage_insights"})
+        "scope": IG_SCOPES})
     short = _post("https://api.instagram.com/oauth/access_token", {
         "client_id": app_id, "client_secret": secret, "grant_type": "authorization_code",
         "redirect_uri": redirect, "code": _code(url, state)})
@@ -97,21 +100,39 @@ def do_instagram(redirect: str) -> None:
     long = r.json()
     if r.status_code >= 400:
         sys.exit(f"Long-lived token exchange failed: {long}")
-    me = httpx.get("https://graph.instagram.com/v23.0/me", timeout=30,
-                   params={"fields": "user_id,username", "access_token": long["access_token"]}).json()
-    config.save_tokens("instagram", access_token=long["access_token"],
-                       user_id=str(me.get("user_id") or short.get("user_id")),
-                       expires_at=time.time() + long.get("expires_in", 5184000))
+    instagram_from_token(long["access_token"], long.get("expires_in", 5184000))
+
+
+def instagram_from_token(token: str, expires_in: int = 5184000) -> str:
+    """Save an Instagram-Login access token (e.g. one generated in the Meta app
+    dashboard), after checking it works. Returns the username."""
+    token = token.strip()
+    r = httpx.get("https://graph.instagram.com/v23.0/me", timeout=30,
+                  params={"fields": "user_id,username", "access_token": token})
+    me = r.json()
+    if r.status_code >= 400 or "user_id" not in me:
+        sys.exit("That token didn't work: "
+                 f"{me.get('error', {}).get('message', me) if isinstance(me, dict) else me}")
+    config.save_tokens("instagram", access_token=token, user_id=str(me["user_id"]),
+                       expires_at=time.time() + expires_in)
     print(f"Instagram connected as @{me.get('username')}.")
+    return me.get("username", "")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("platform", choices=["youtube", "tiktok", "instagram"])
     ap.add_argument("--redirect-uri", help="defaults to <PLATFORM>_REDIRECT_URI, then OAUTH_REDIRECT_URI")
+    ap.add_argument("--token", help="instagram only: save an access token generated in the Meta dashboard")
     a = ap.parse_args()
+    if a.token:
+        if a.platform != "instagram":
+            sys.exit("--token is only for instagram")
+        instagram_from_token(a.token)
+        return
     redirect = (a.redirect_uri or config.env(f"{a.platform.upper()}_REDIRECT_URI")
-                or config.env("OAUTH_REDIRECT_URI", DEFAULT_REDIRECT))
+                or config.env("OAUTH_REDIRECT_URI")
+                or (DEFAULT_REDIRECT if a.platform == "youtube" else CALLBACK_PAGE))
     {"youtube": do_youtube, "tiktok": do_tiktok, "instagram": do_instagram}[a.platform](redirect)
 
 

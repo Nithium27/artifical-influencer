@@ -15,7 +15,12 @@ from . import config
 from .http import client, parse
 
 API = "https://open.tiktokapis.com/v2"
-SCOPES = "user.info.basic,user.info.profile,user.info.stats,video.list,video.publish,video.upload"
+# Only request scopes your TikTok app has. Add user.info.stats and video.list for analytics.
+DEFAULT_SCOPES = "user.info.basic,video.publish,video.upload"
+
+
+def scopes() -> str:
+    return config.env("TIKTOK_SCOPES", DEFAULT_SCOPES)
 MB = 1024 * 1024
 VIDEO_FIELDS = "id,title,video_description,create_time,duration,cover_image_url,share_url,view_count,like_count,comment_count,share_count"
 

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sign-in finished · Social Autopilot</title>
+<style>
+  body { font: 17px/1.6 system-ui, sans-serif; max-width: 680px; margin: 48px auto; padding: 0 20px; color: #1f2328; }
+  textarea { width: 100%; height: 120px; font: 14px/1.4 ui-monospace, monospace; padding: 10px; box-sizing: border-box; }
+  button { font: inherit; padding: 8px 18px; margin-top: 10px; cursor: pointer; }
+  .err { color: #cf222e; }
+  .ok { color: #1a7f37; }
+</style>
+</head>
+<body>
+<h1 id="title">Almost done</h1>
+<p id="msg">Copy the text below and paste it into the setup wizard where it asks for the URL.</p>
+<textarea id="url" readonly></textarea>
+<button id="copy">Copy</button> <span id="copied"></span>
+<p><small>This page runs only in your browser and sends nothing anywhere. The code inside works only once and only for a few minutes.</small></p>
+<script>
+  const params = new URLSearchParams(location.search);
+  const box = document.getElementById("url");
+  box.value = location.href;
+  if (params.get("error")) {
+    document.getElementById("title").textContent = "Sign-in was not completed";
+    document.getElementById("title").className = "err";
+    document.getElementById("msg").textContent =
+      "The platform returned: " + params.get("error") + " " + (params.get("error_description") || "") +
+      ". Start the sign-in again from the wizard.";
+  } else if (!params.get("code")) {
+    document.getElementById("msg").textContent = "No sign-in code found. Start the sign-in from the setup wizard.";
+  }
+  document.getElementById("copy").onclick = async () => {
+    box.select();
+    try { await navigator.clipboard.writeText(box.value); } catch (e) { document.execCommand("copy"); }
+    const s = document.getElementById("copied"); s.textContent = "Copied"; s.className = "ok";
+  };
+</script>
+</body>
+</html>

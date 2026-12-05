@@ -37,3 +37,45 @@ def test_claude_desktop_refuses_broken_json(tmp_path, monkeypatch):
     monkeypatch.setattr(setup, "desktop_config_path", lambda: cfg)
     assert not setup.connect_claude_desktop()
     assert cfg.read_text() == "{not json"
+
+
+class _Resp:
+    def __init__(self, status, body):
+        self.status_code, self._body = status, body
+
+    def json(self):
+        return self._body
+
+
+def test_instagram_token_saved_with_user_id_and_expiry(tmp_path, monkeypatch):
+    import time
+
+    import pytest
+
+    from social_mcp import auth
+    monkeypatch.setattr(config, "HOME", tmp_path)
+    monkeypatch.setattr(config, "TOKEN_FILE", tmp_path / "tokens.json")
+    seen = {}
+
+    def fake_get(url, params=None, timeout=None):
+        seen.update(url=url, params=params)
+        if params["access_token"] == "good":
+            return _Resp(200, {"user_id": 1784, "username": "percie"})
+        return _Resp(400, {"error": {"message": "Invalid OAuth access token"}})
+
+    monkeypatch.setattr(auth.httpx, "get", fake_get)
+    assert auth.instagram_from_token("  good \n") == "percie"
+    saved = config.get_tokens("instagram")
+    assert saved["access_token"] == "good" and saved["user_id"] == "1784"
+    assert 59 * 86400 < saved["expires_at"] - time.time() <= 60 * 86400
+    assert "graph.instagram.com" in seen["url"]
+    with pytest.raises(SystemExit, match="Invalid OAuth"):
+        auth.instagram_from_token("bad")
+
+
+def test_tiktok_scopes_configurable(monkeypatch):
+    from social_mcp import tiktok
+    monkeypatch.delenv("TIKTOK_SCOPES", raising=False)
+    assert tiktok.scopes() == "user.info.basic,video.publish,video.upload"
+    monkeypatch.setenv("TIKTOK_SCOPES", "user.info.basic,video.list")
+    assert tiktok.scopes() == "user.info.basic,video.list"

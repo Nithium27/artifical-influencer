@@ -18,6 +18,8 @@ from pathlib import Path
 from . import config
 
 SERVER_NAME = "social-autopilot"
+SITE = "https://nithium27.github.io/artifical-influencer/"
+CALLBACK_PAGE = SITE + "callback.html"
 
 PLATFORMS = {
     "youtube": {
@@ -39,15 +41,22 @@ PLATFORMS = {
         "keys": [("INSTAGRAM_APP_ID", "Instagram App ID", False),
                  ("INSTAGRAM_APP_SECRET", "Instagram App secret", True)],
         "redirect_env": "INSTAGRAM_REDIRECT_URI",
-        "redirect_default": "",
+        "redirect_default": CALLBACK_PAGE,
         "steps": [
-            "Your Instagram account must be a Business or Creator account (Instagram app > Settings > Account type).",
-            "Open https://developers.facebook.com/apps and create an app (type: Business).",
-            "Add the product 'Instagram' > 'API setup with Instagram login'.",
-            "Under 'Set up Instagram business login', add an HTTPS redirect URI you own "
-            "(e.g. https://example.com/callback; it only has to match, nothing needs to run there).",
-            "Add your Instagram account as an Instagram tester and accept the invite in the Instagram app.",
-            "Copy the Instagram App ID and Instagram App secret (not the Facebook app ones).",
+            "Your Instagram account must be Professional: Instagram app > Settings > Account type and tools "
+            "> Switch to professional account (Creator or Business; free).",
+            "Open https://developers.facebook.com/apps and click Create app.",
+            "Use case: pick 'Manage messaging & content on Instagram'. Skip the business portfolio if asked.",
+            "In the app, open Instagram > API setup with Instagram login.",
+        ],
+        "token_steps": [
+            "Section 'Generate access tokens': click Add account and log in to your Instagram account.",
+            "Click Generate token next to your account, accept, tick the box and copy the token.",
+        ],
+        "oauth_steps": [
+            "Section 'Set up Instagram business login' > Business login settings: add the redirect URL "
+            f"{CALLBACK_PAGE} and save.",
+            "Copy the Instagram app ID and Instagram app secret shown at the top of that page.",
         ],
     },
     "tiktok": {
@@ -55,13 +64,17 @@ PLATFORMS = {
         "keys": [("TIKTOK_CLIENT_KEY", "Client key", False),
                  ("TIKTOK_CLIENT_SECRET", "Client secret", True)],
         "redirect_env": "TIKTOK_REDIRECT_URI",
-        "redirect_default": "",
+        "redirect_default": CALLBACK_PAGE,
         "steps": [
-            "Open https://developers.tiktok.com/apps and create an app.",
-            "Add the products 'Login Kit' and 'Content Posting API' (turn on Direct Post).",
-            "Add the scopes user.info.basic, user.info.profile, user.info.stats, video.list, video.publish, video.upload.",
-            "In Login Kit, add an HTTPS redirect URI you own (e.g. https://example.com/callback).",
-            "Add your TikTok account as a target user in the sandbox, then copy the client key and secret.",
+            "Open https://developers.tiktok.com, log in, then Manage apps > Connect an app.",
+            "Fill in the basics: an app icon (any square 1024x1024 image), a name, a category and a description.",
+            f"Terms of Service URL: {SITE}terms.html   Privacy Policy URL: {SITE}privacy.html",
+            f"Platforms: tick Web, website URL: {SITE}",
+            "Add products: Login Kit and Content Posting API (in Content Posting, turn on Direct Post).",
+            f"Login Kit > Redirect URI: {CALLBACK_PAGE}",
+            "At the top of the app page, switch to Sandbox, create a sandbox, and under Target users add your "
+            "TikTok account. Sandbox apps work right away, without TikTok's review; posts are private.",
+            "Copy the sandbox's Client key and Client secret.",
         ],
     },
 }
@@ -122,10 +135,36 @@ def desktop_config_path() -> Path:
 
 # ------------------------------------------------------------------ steps
 
+def setup_instagram_token(p: dict) -> bool:
+    """Easiest Instagram route: paste a token generated in the Meta dashboard."""
+    print("\n  Connect with a token (easiest):")
+    for i, step in enumerate(p["steps"] + p["token_steps"], 1):
+        print(f"  {i}. {step}")
+    token = ask("Paste the access token (it stays hidden)", secret=True)
+    if not token:
+        print("  Skipping Instagram: no token given.")
+        return True
+    from . import auth
+    try:
+        auth.instagram_from_token(token)
+        print("  The token lasts 60 days and is renewed automatically while you use the tools at least "
+              "every few weeks. If it expires, just generate a new one and run the wizard again.")
+    except SystemExit as e:
+        print(f"  {e}")
+    return True
+
+
 def setup_platform(name: str) -> None:
     p = PLATFORMS[name]
     print(f"\n=== {p['label']} ===")
-    for i, step in enumerate(p["steps"], 1):
+    if name == "instagram":
+        if yes("Connect by pasting a token from the Meta dashboard? (easiest; 'n' = sign in with app ID/secret)"):
+            setup_instagram_token(p)
+            return
+        steps = p["steps"] + p["oauth_steps"]
+    else:
+        steps = p["steps"]
+    for i, step in enumerate(steps, 1):
         print(f"  {i}. {step}")
     existing = read_env_file()
     values = {}
@@ -143,6 +182,11 @@ def setup_platform(name: str) -> None:
         print(f"  Skipping {p['label']}: a redirect URI is required.")
         return
     values[p["redirect_env"]] = redirect
+    if name == "tiktok":
+        from . import tiktok
+        print("  Scopes: the basic set lets the AI post. For analytics, add the scopes user.info.stats and "
+              "video.list to your TikTok app first (Login Kit / Display API), then add them here.")
+        values["TIKTOK_SCOPES"] = ask("Scopes", existing.get("TIKTOK_SCOPES") or tiktok.DEFAULT_SCOPES)
     write_env_file(values)
     print(f"  Saved {p['label']} keys to {config.ENV_FILE}")
 
