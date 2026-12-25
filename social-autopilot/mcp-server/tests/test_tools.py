@@ -170,3 +170,11 @@ def test_all_tools_registered():
     names = {t.name for t in run(server.mcp.list_tools())}
     assert {"youtube_upload_video", "instagram_publish_reel", "tiktok_publish_video",
             "crosspost_short_video", "schedule_post"} <= names
+
+
+def test_access_token_never_logged(monkeypatch, caplog):
+    import logging
+    mock(monkeypatch, lambda r: httpx.Response(200, json={"id": "1"}))
+    with caplog.at_level(logging.INFO):
+        run(server.instagram_account_info())
+    assert "igtok" not in caplog.text

@@ -47,7 +47,8 @@ PLATFORMS = {
             "> Switch to professional account (Creator or Business; free).",
             "Open https://developers.facebook.com/apps and click Create app.",
             "Use case: pick 'Manage messaging & content on Instagram'. Skip the business portfolio if asked.",
-            "In the app, open Instagram > API setup with Instagram login.",
+            "In the app, open the Instagram use case and add the permissions for content publishing, comments and insights.",
+            "Open 'API setup with Instagram login' (newer apps call it 'API setup with Unified login').",
         ],
         "token_steps": [
             "Section 'Generate access tokens': click Add account and log in to your Instagram account.",
@@ -147,8 +148,12 @@ def setup_instagram_token(p: dict) -> bool:
     from . import auth
     try:
         auth.instagram_from_token(token)
-        print("  The token lasts 60 days and is renewed automatically while you use the tools at least "
-              "every few weeks. If it expires, just generate a new one and run the wizard again.")
+        if token.startswith("EAA"):
+            print("  This kind of token can't be renewed automatically. If Instagram stops working, "
+                  "generate a new one and run the wizard again.")
+        else:
+            print("  The token lasts 60 days and is renewed automatically while you use the tools at least "
+                  "every few weeks. If it expires, generate a new one and run the wizard again.")
     except SystemExit as e:
         print(f"  {e}")
     return True

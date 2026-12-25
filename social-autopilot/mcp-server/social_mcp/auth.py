@@ -107,6 +107,8 @@ def instagram_from_token(token: str, expires_in: int = 5184000) -> str:
     """Save an Instagram-Login access token (e.g. one generated in the Meta app
     dashboard), after checking it works. Returns the username."""
     token = token.strip()
+    if token.startswith("EAA"):
+        return _instagram_from_facebook_token(token)
     r = httpx.get("https://graph.instagram.com/v23.0/me", timeout=30,
                   params={"fields": "user_id,username", "access_token": token})
     me = r.json()
@@ -114,9 +116,54 @@ def instagram_from_token(token: str, expires_in: int = 5184000) -> str:
         sys.exit("That token didn't work: "
                  f"{me.get('error', {}).get('message', me) if isinstance(me, dict) else me}")
     config.save_tokens("instagram", access_token=token, user_id=str(me["user_id"]),
-                       expires_at=time.time() + expires_in)
+                       host="graph.instagram.com", expires_at=time.time() + expires_in)
     print(f"Instagram connected as @{me.get('username')}.")
     return me.get("username", "")
+
+
+def _instagram_from_facebook_token(token: str) -> str:
+    """Tokens starting with EAA (Meta's "Unified login" / "Facebook login" setup pages).
+    The Instagram account hangs off the business user, or off a linked Facebook Page."""
+    def get(path: str, **params) -> dict:
+        r = httpx.get(f"https://graph.facebook.com/v23.0/{path}", timeout=30,
+                      params={**params, "access_token": token})
+        body = r.json()
+        return body if r.status_code < 400 else {"error": body.get("error", {})}
+
+    perms = get("me/permissions")
+    if "error" in perms:
+        sys.exit(f"That token didn't work: {perms['error'].get('message', 'unknown error')}")
+    granted = {p["permission"] for p in perms.get("data", []) if p.get("status") == "granted"}
+
+    accounts = {a["id"]: a.get("username", "?")
+                for a in get("me/assigned_instagram_accounts", fields="id,username").get("data", [])}
+    for page in get("me/accounts", fields="instagram_business_account{id,username}").get("data", []):
+        ig = page.get("instagram_business_account")
+        if ig:
+            accounts[ig["id"]] = ig.get("username", "?")
+    if not accounts:
+        sys.exit("The token is valid but no Instagram account is linked to it. In Meta, add your Instagram "
+                 "account on the API setup page and generate the token again.")
+
+    ids = list(accounts)
+    chosen = ids[0]
+    if len(ids) > 1:
+        for n, i in enumerate(ids, 1):
+            print(f"  {n}. @{accounts[i]}")
+        pick = input("Which account? [1]: ").strip() or "1"
+        if not pick.isdigit() or not 1 <= int(pick) <= len(ids):
+            sys.exit("Not one of the listed numbers; nothing was saved.")
+        chosen = ids[int(pick) - 1]
+    config.save_tokens("instagram", access_token=token, user_id=str(chosen),
+                       host="graph.facebook.com", expires_at=0)
+    print(f"Instagram connected as @{accounts[chosen]}.")
+    for perm, what in (("instagram_content_publish", "posting"),
+                       ("instagram_manage_comments", "comments"),
+                       ("instagram_manage_insights", "analytics")):
+        if perm not in granted:
+            print(f"  Note: {what} won't work until you add the permission {perm} in Meta "
+                  "and generate a new token.")
+    return accounts[chosen]
 
 
 def main() -> None:

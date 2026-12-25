@@ -79,3 +79,37 @@ def test_tiktok_scopes_configurable(monkeypatch):
     assert tiktok.scopes() == "user.info.basic,video.publish,video.upload"
     monkeypatch.setenv("TIKTOK_SCOPES", "user.info.basic,video.list")
     assert tiktok.scopes() == "user.info.basic,video.list"
+
+
+def _fb(monkeypatch, tmp_path, assigned, pages, perms=("instagram_content_publish",)):
+    from social_mcp import auth
+    monkeypatch.setattr(config, "HOME", tmp_path)
+    monkeypatch.setattr(config, "TOKEN_FILE", tmp_path / "tokens.json")
+
+    def fake_get(url, params=None, timeout=None):
+        assert url.startswith("https://graph.facebook.com/")
+        if url.endswith("/me/permissions"):
+            return _Resp(200, {"data": [{"permission": p, "status": "granted"} for p in perms]})
+        if url.endswith("/me/assigned_instagram_accounts"):
+            return _Resp(200, {"data": assigned})
+        return _Resp(200, {"data": pages})
+
+    monkeypatch.setattr(auth.httpx, "get", fake_get)
+    return auth
+
+
+def test_facebook_token_uses_assigned_account_and_facebook_host(tmp_path, monkeypatch, capsys):
+    auth = _fb(monkeypatch, tmp_path, [{"id": "178", "username": "me"}], [])
+    assert auth.instagram_from_token("EAAx") == "me"
+    s = config.instagram_settings()
+    assert s["user_id"] == "178" and s["base"].startswith("https://graph.facebook.com/")
+    assert "instagram_manage_insights" in capsys.readouterr().out
+
+
+def test_facebook_token_via_page_and_no_account(tmp_path, monkeypatch):
+    import pytest
+    auth = _fb(monkeypatch, tmp_path, [], [{"id": "p"}, {"instagram_business_account": {"id": "9", "username": "pg"}}])
+    assert auth.instagram_from_token("EAAx") == "pg"
+    auth = _fb(monkeypatch, tmp_path, [], [])
+    with pytest.raises(SystemExit, match="no Instagram account"):
+        auth.instagram_from_token("EAAx")

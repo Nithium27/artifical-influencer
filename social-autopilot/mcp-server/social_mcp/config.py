@@ -89,7 +89,7 @@ def youtube_settings() -> dict:
 
 
 def instagram_settings() -> dict:
-    host = env("INSTAGRAM_GRAPH_HOST", "graph.instagram.com")
+    host = token("instagram", "host", "INSTAGRAM_GRAPH_HOST") or "graph.instagram.com"
     return {
         "access_token": token("instagram", "access_token", "INSTAGRAM_ACCESS_TOKEN"),
         "user_id": token("instagram", "user_id", "INSTAGRAM_USER_ID"),

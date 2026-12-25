@@ -1,7 +1,12 @@
 """Small shared HTTP layer with uniform error reporting."""
 from __future__ import annotations
 
+import logging
+
 import httpx
+
+# httpx logs every request URL at INFO, and Instagram puts the access token in the URL.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 TIMEOUT = httpx.Timeout(60.0, connect=15.0)
 
